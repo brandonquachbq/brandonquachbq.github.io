@@ -34,7 +34,7 @@
 
 /* ---------- Reset ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scrollbar-gutter: stable; }
 
 body {
   margin: 0;
@@ -46,6 +46,7 @@ body {
   font-family: var(--font-body);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip; /* the tipped teapot and cups can poke past the edge; never let that add a scrollbar */
 }
 
 h1, h2, h3 {
@@ -123,27 +124,115 @@ ul { list-style: none; margin: 0; padding: 0; }
   flex-shrink: 0;
 }
 
-/* ---------- Teapot + "Have a cup with me!" ---------- */
-/* Positioned outside the layout so the tins + text stay centered exactly as before */
+/* ---------- Teapot + cups + "Have a cup with me!" ---------- */
+/* Sits to the right of the text column */
 .hero__teapot {
-  --teapot-width: 220px;
-  position: absolute;
-  width: var(--teapot-width);
-  /* right edge sits 24px left of the tins (the tins + 560px text column are centered in the grid) */
-  right: calc(50% + (var(--badge-width, 150px) + var(--hero-gap) + 560px) / 2 + 24px);
-  /* vertically centers the pot on the first tin (teapot.png is 1022 x 489) */
-  top: calc(var(--first-tin-height, 226px) / 2 - var(--teapot-width) * 489 / 1022 / 2);
+  --teapot-width: 120px;
+  --cups-width: 70px;
+  order: 3;
+  flex-shrink: 0;
+  /* a flex item, so tins + text + teapot set are centered together as one group */
+  /* vertically centers the pot on the first tin (teapot_only.png is 510 x 310) */
+  margin-top: calc(var(--first-tin-height, 226px) / 2 - var(--teapot-width) * 310 / 510 / 2);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
 }
 
-.hero__teapot img {
+.hero__teapot { position: relative; --tea: #9bb35b; --cup-w: 84px; }
+
+.teapot__btn {
+  position: relative;
   display: block;
   width: var(--teapot-width);
-  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transform-origin: 85% 80%;
+  will-change: transform;
+  transition: transform 0.7s cubic-bezier(0.34, 1.2, 0.5, 1);
 }
+.teapot__btn img { display: block; width: 100%; height: auto; }
+.teapot__btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: 8px; }
+.hero__teapot:not(.is-tipped) .teapot__btn:hover { transform: rotate(-4deg); }
+.hero__teapot.is-tipped .teapot__btn { transform: translateX(var(--dx, 0px)) rotate(28deg); }
+
+/* Marker at the spout tip, so JS can find where the tea should leave the pot */
+.teapot__spout { position: absolute; left: 97%; top: 34%; width: 1px; height: 1px; pointer-events: none; }
+
+.pour {
+  position: absolute;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, var(--tea), #7f9a43);
+  transform: scaleY(0);
+  transform-origin: top;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2; /* in front of the cup so the tea falls into it */
+  transition: transform 0.35s ease-in, opacity 0.3s;
+}
+.pour.is-on { transform: scaleY(1); opacity: 0.95; }
+
+.cups {
+  position: absolute;
+  top: calc(100% + 40px);
+  left: 0;
+  display: flex;
+  gap: 24px;
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 0.5s, transform 0.5s;
+}
+.hero__teapot.is-open .cups { opacity: 1; transform: none; }
+
+.cup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: var(--cup-w);
+}
+.cup__art {
+  position: relative;
+  display: block;
+  width: 100%;
+  /* tall enough for the tallest cup, so every label sits on the same line (rims stay aligned at the top) */
+  height: calc(var(--cup-w) * 206 / 229);
+  transition: transform var(--transition);
+}
+.cup__art img { display: block; width: 100%; height: auto; }
+.cup__tea {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  aspect-ratio: var(--ar);
+  overflow: hidden;
+  -webkit-mask: var(--mask) center / 100% 100% no-repeat;
+  mask: var(--mask) center / 100% 100% no-repeat;
+}
+.cup__tea::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 0;
+  background: var(--tea);
+  opacity: 0.85;
+  mix-blend-mode: multiply;
+  transition: height 1.3s ease-in-out;
+}
+.cup.is-filled .cup__tea::after { height: 80%; }
+.cup__label {
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  color: var(--color-accent-deep);
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.hero__teapot.is-done .cup__label { opacity: 1; }
+.hero__teapot.is-done .cup:hover .cup__art { transform: translateY(-4px); }
 
 .hero__teapot-text {
   font-family: var(--font-heading);
@@ -151,12 +240,15 @@ ul { list-style: none; margin: 0; padding: 0; }
   color: var(--color-accent-deep);
   min-height: 1.6em;
   white-space: nowrap;
-  /* the drawing (pot + arrow) is centered at 64.4% of the image width, not 50% */
-  transform: translateX(calc(var(--teapot-width) * 0.144));
+  /* fixed width + out-of-flow caret: typing must never change the layout (it re-centers the whole hero) */
+  position: relative;
+  width: 9em;
+  text-align: center;
 }
 
 .hero__teapot-text.is-typing::after {
   content: "|";
+  position: absolute;
   margin-left: 2px;
   animation: caret-blink 0.8s step-end infinite;
 }
@@ -483,8 +575,9 @@ a.card:focus-visible {
   .hero__grid { flex-wrap: wrap; }
 
   .hero__teapot {
-    --teapot-width: 180px;
-    position: static;
+    --teapot-width: 150px;
+    --cups-width: 90px;
+    margin-top: 0;
     order: 3;
     width: 100%;
   }
@@ -533,12 +626,12 @@ a.card:focus-visible {
       <div class="hero__grid">
         <div class="hero__main">
           <div class="hero__text">
-            <p class="eyebrow">[ Hello, I'm ]</p>
+            <p class="eyebrow">[Hello I'm]</p>
             <h1 class="hero__name">Brandon Quach</h1>
             <p class="hero__intro">
               I am a senior at Yale studying Molecular Biophysics & Biochemistry with a minor in Data Science. My academic work focuses on using machine 
               learning methods to design novel enhancers for cell-type-specific experiments in mosquito brains. I am most interested in grounding computational 
-              methods in in vivo experiments, drawing on concepts like "lab in the loop" and papers such as DeepLIFT.
+              methods with in vivo experiments, drawing on concepts like "lab in the loop" and papers such as DeepLIFT.
               <br>
               <br>
               Outside of the lab, I think a lot about how to brew the perfect cup of tea. In science education, I re-founded The Green Cafe to teach biology at 
@@ -548,12 +641,13 @@ a.card:focus-visible {
               <br>
               <br>
               Currently drinking: 白毫银针 - Silver Needle White Tea
+
             </p>
           </div>
 
           <div class="hero__photo-wrap">
             <div class="hero__photo">
-              <img src="assets/photo.jpg" alt="Brandon Quach reaching up to a plant in a greenhouse" />
+              <img src="assets/photo-web.jpg" alt="Brandon lecturing in the greenhouse with the tea plant" title="Brandon lecturing in the greenhouse with the tea plant" />
             </div>
           </div>
         </div>
@@ -563,16 +657,31 @@ a.card:focus-visible {
             <img src="assets/research.png" alt="Experience" class="nav__badge" style="--visible: 0.875" />
           </a>
           <a href="#science-communication" class="nav__link" aria-label="Science Communication">
-            <img src="assets/sci_comm.png" alt="Science Communication" class="nav__badge" style="--visible: 1" />
+            <img src="assets/sci_comm.png" alt="Science Education" class="nav__badge" style="--visible: 1" />
           </a>
           <a href="#projects" class="nav__link" aria-label="Projects">
-            <img src="assets/projects.png" alt="Projects" class="nav__badge" style="--visible: 0.894" />
+            <img src="assets/projects.png" alt="Projects" class="nav__badge" style="--visible: 1" />
           </a>
         </nav>
 
         <div class="hero__teapot">
-          <img src="assets/teapot.png" alt="Teapot with an arrow pointing to the tea tins" />
+          <button type="button" class="teapot__btn" id="teapotBtn" aria-expanded="false" aria-controls="contactCups" aria-label="Tip the teapot to reveal contact links">
+            <img src="assets/teapot_only.png" alt="" />
+            <span class="teapot__spout" aria-hidden="true"></span>
+          </button>
           <p class="hero__teapot-text">Have a cup with me!</p>
+          <span class="pour" aria-hidden="true"></span>
+          <!-- Contact cups. Clicking the Email cup copies the address; the mailto link is the fallback -->
+          <div class="cups" id="contactCups" inert>
+            <a class="cup" data-pour="0.07" href="https://www.linkedin.com/in/brandon-quach-121592274/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
+              <span class="cup__art" style="--mask: url(assets/cups2.png); --ar: 229 / 206"><img src="assets/cups2.png" alt="" /><span class="cup__tea"></span></span>
+              <span class="cup__label">LinkedIn</span>
+            </a>
+            <a class="cup" data-pour="0.10" data-copy="brandon.quach@yale.edu" href="mailto:brandon.quach@yale.edu" aria-label="Email (click to copy address)">
+              <span class="cup__art" style="--mask: url(assets/cups3.png); --ar: 250 / 203"><img src="assets/cups3.png" alt="" /><span class="cup__tea"></span></span>
+              <span class="cup__label" id="emailLabel">Email</span>
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -685,7 +794,7 @@ a.card:focus-visible {
               <h3 class="card__title">CU Society x Biochemistry & Our Changing Climate</h3>
             </div>
             <p class="card__role">Co-Director and Teacher</p>
-            <p class="card__desc">The 'Science and Civics Fellowship' with CU Society giving highschool students the biochemical tools to think about the changing climate. 
+            <p class="card__desc">The 'Science and Civics Fellowship' with CU Society giving high school students the biochemical tools to think about the changing climate. 
             </p>
           </a>
 
@@ -789,6 +898,32 @@ const sizeBadges = () => {
   heroGrid.style.setProperty("--first-tin-height", `${imageWidth(badges[0]) * ratio(badges[0])}px`);
 };
 
+// Frame the hero to the viewport: top of the first tin at the top of the screen, bottom of the
+// last tin (aligned with the bottom of the photo) at the bottom. Uses transform so layout is unchanged.
+const hero = document.getElementById("hero");
+const frameHero = () => {
+  if (window.innerWidth <= 900) {
+    heroGrid.style.transform = "";
+    hero.style.cssText = "";
+    return;
+  }
+  const h = heroMain.offsetHeight;
+  if (!h) return;
+  hero.style.padding = "0 24px";
+  // Width needed: tins + gap + text column, plus the teapot set on its right when it sits beside them
+  const badgeW = parseFloat(heroGrid.style.getPropertyValue("--badge-width")) || 150;
+  const needed = badgeW + 48 + 560 + (window.innerWidth >= 1320 ? 48 + 175 : 0);
+  const HERO_FIT = 0.9; // < 1 leaves breathing room around the tins; raise toward 1 to zoom in
+  const scale = HERO_FIT * Math.min(window.innerHeight / h, (window.innerWidth - 48) / needed);
+  heroGrid.style.transformOrigin = "top center";
+  heroGrid.style.willChange = "transform"; // keep the scaled hero on its own layer so animating the teapot never re-renders the text
+  heroGrid.style.transform = `scale(${scale})`;
+  // Center the framed block vertically so the spare room splits above and below
+  const top = Math.max(0, (window.innerHeight - h * scale) / 2);
+  hero.style.padding = `${top}px 24px 0`;
+  hero.style.minHeight = `${Math.max(window.innerHeight, top + heroGrid.offsetHeight * scale)}px`;
+};
+
 if (heroMain && heroNav && badges.length) {
   const loaded = (img) =>
     img.complete
@@ -800,7 +935,118 @@ if (heroMain && heroNav && badges.length) {
 
   Promise.all(badges.map(loaded)).then(() => {
     sizeBadges();
-    new ResizeObserver(sizeBadges).observe(heroMain);
+    frameHero();
+    new ResizeObserver(() => { sizeBadges(); frameHero(); }).observe(heroMain);
+    window.addEventListener("resize", frameHero);
+  });
+}
+
+// Teapot: click to tip it over, pour green tea into the cups, and reveal the contact links
+const pot = document.querySelector(".hero__teapot");
+const potBtn = document.getElementById("teapotBtn");
+const cupsBox = document.getElementById("contactCups");
+const stream = pot ? pot.querySelector(".pour") : null;
+const spoutMarker = pot ? pot.querySelector(".teapot__spout") : null;
+
+if (pot && potBtn && cupsBox && stream) {
+  const cupEls = [...cupsBox.querySelectorAll(".cup")];
+  let timers = [];
+  let state = "closed"; // closed | pouring | open
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+
+  // Position of an element relative to the teapot box, undoing the hero's scale() transform
+  const rel = (el) => {
+    const scale = heroGrid.getBoundingClientRect().width / heroGrid.offsetWidth || 1;
+    const r = el.getBoundingClientRect();
+    const p = pot.getBoundingClientRect();
+    return { x: (r.left - p.left) / scale, y: (r.top - p.top) / scale, w: r.width / scale, h: r.height / scale };
+  };
+
+  const finish = () => {
+    pot.classList.remove("is-tipped");
+    potBtn.style.removeProperty("--dx");
+    pot.classList.add("is-done");
+    cupsBox.removeAttribute("inert");
+    state = "open";
+  };
+
+  const close = () => {
+    timers.forEach(clearTimeout);
+    timers = [];
+    pot.classList.remove("is-tipped", "is-open", "is-done");
+    potBtn.style.removeProperty("--dx");
+    stream.classList.remove("is-on");
+    cupEls.forEach((c) => c.classList.remove("is-filled"));
+    cupsBox.setAttribute("inert", "");
+    potBtn.setAttribute("aria-expanded", "false");
+    state = "closed";
+  };
+
+  const open = () => {
+    potBtn.setAttribute("aria-expanded", "true");
+    if (reduceMotion) {
+      pot.classList.add("is-open", "is-done");
+      cupEls.forEach((c) => c.classList.add("is-filled"));
+      cupsBox.removeAttribute("inert");
+      state = "open";
+      return;
+    }
+    state = "pouring";
+    pot.classList.add("is-tipped");
+
+    let spoutX = 0, spoutY = 0;
+    // Once the pot has tipped, find the spout and line the cups up beneath it
+    later(750, () => {
+      const sp = rel(spoutMarker);
+      spoutX = sp.x;
+      spoutY = sp.y;
+      // The pot starts centered over the caption, then travels right: the first cup sits clear of the text
+      const t = rel(teapotText);
+      const firstCupX = Math.max(spoutX + 60, t.x + t.w + 24 + cupEls[0].offsetWidth / 2);
+      cupsBox.style.left = `${firstCupX - cupEls[0].offsetWidth / 2}px`;
+      pot.classList.add("is-open");
+    });
+
+    const pourInto = (i, startAt) => {
+      later(startAt, () => {
+        const art = rel(cupEls[i].querySelector(".cup__art"));
+        const cupX = art.x + art.w / 2;
+        potBtn.style.setProperty("--dx", `${cupX - spoutX}px`);
+        stream.style.left = `${cupX}px`;
+        stream.style.top = `${spoutY}px`;
+        stream.style.height = `${art.y + art.h * Number(cupEls[i].dataset.pour) - spoutY}px`; // ends inside the cup rim
+      });
+      later(startAt + 750, () => stream.classList.add("is-on"));
+      later(startAt + 1100, () => cupEls[i].classList.add("is-filled"));
+      later(startAt + 2400, () => stream.classList.remove("is-on"));
+    };
+
+    pourInto(0, 1300);
+    pourInto(1, 3900);
+    later(6500, finish);
+  };
+
+  // Email cup: copy the address instead of opening a mail app (mailto stays as the fallback)
+  const emailCup = cupsBox.querySelector("[data-copy]");
+  const emailLabel = document.getElementById("emailLabel");
+  if (emailCup && navigator.clipboard) {
+    let resetTimer;
+    emailCup.addEventListener("click", (e) => {
+      e.preventDefault();
+      navigator.clipboard.writeText(emailCup.dataset.copy).then(
+        () => {
+          emailLabel.textContent = "Copied!";
+          clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => (emailLabel.textContent = "Email"), 1800);
+        },
+        () => { window.location.href = emailCup.href; }
+      );
+    });
+  }
+
+  potBtn.addEventListener("click", () => {
+    if (state === "closed") open();
+    else if (state === "open") close();
   });
 }
 
