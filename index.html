@@ -205,25 +205,6 @@ ul { list-style: none; margin: 0; padding: 0; }
   transition: transform var(--transition);
 }
 .cup__art img { display: block; width: 100%; height: auto; }
-.cup__tea {
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  aspect-ratio: var(--ar);
-  overflow: hidden;
-  -webkit-mask: var(--mask) center / 100% 100% no-repeat;
-  mask: var(--mask) center / 100% 100% no-repeat;
-}
-.cup__tea::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 0;
-  background: var(--tea);
-  opacity: 0.85;
-  mix-blend-mode: multiply;
-  transition: height 1.3s ease-in-out;
-}
-.cup.is-filled .cup__tea::after { height: 80%; }
 .cup__label {
   font-family: var(--font-heading);
   font-size: 0.95rem;
@@ -674,11 +655,11 @@ a.card:focus-visible {
           <!-- Contact cups. Clicking the Email cup copies the address; the mailto link is the fallback -->
           <div class="cups" id="contactCups" inert>
             <a class="cup" data-pour="0.07" href="https://www.linkedin.com/in/brandon-quach-121592274/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">
-              <span class="cup__art" style="--mask: url(assets/cups2.png); --ar: 229 / 206"><img src="assets/cups2.png" alt="" /><span class="cup__tea"></span></span>
+              <span class="cup__art"><img src="assets/cups2.png" alt="" /></span>
               <span class="cup__label">LinkedIn</span>
             </a>
             <a class="cup" data-pour="0.10" data-copy="brandon.quach@yale.edu" href="mailto:brandon.quach@yale.edu" aria-label="Email (click to copy address)">
-              <span class="cup__art" style="--mask: url(assets/cups3.png); --ar: 250 / 203"><img src="assets/cups3.png" alt="" /><span class="cup__tea"></span></span>
+              <span class="cup__art"><img src="assets/cups3.png" alt="" /></span>
               <span class="cup__label" id="emailLabel">Email</span>
             </a>
           </div>
@@ -976,7 +957,6 @@ if (pot && potBtn && cupsBox && stream) {
     pot.classList.remove("is-tipped", "is-open", "is-done");
     potBtn.style.removeProperty("--dx");
     stream.classList.remove("is-on");
-    cupEls.forEach((c) => c.classList.remove("is-filled"));
     cupsBox.setAttribute("inert", "");
     potBtn.setAttribute("aria-expanded", "false");
     state = "closed";
@@ -986,7 +966,6 @@ if (pot && potBtn && cupsBox && stream) {
     potBtn.setAttribute("aria-expanded", "true");
     if (reduceMotion) {
       pot.classList.add("is-open", "is-done");
-      cupEls.forEach((c) => c.classList.add("is-filled"));
       cupsBox.removeAttribute("inert");
       state = "open";
       return;
@@ -1017,7 +996,6 @@ if (pot && potBtn && cupsBox && stream) {
         stream.style.height = `${art.y + art.h * Number(cupEls[i].dataset.pour) - spoutY}px`; // ends inside the cup rim
       });
       later(startAt + 750, () => stream.classList.add("is-on"));
-      later(startAt + 1100, () => cupEls[i].classList.add("is-filled"));
       later(startAt + 2400, () => stream.classList.remove("is-on"));
     };
 
